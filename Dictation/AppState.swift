@@ -118,6 +118,7 @@ final class AppState {
 
         if recorder.isRecording {
             lastDuration = recorder.stop()
+            SoundFeedback.recordingStopped()
             transcript = ""
             rawTranscript = ""
             transcriptionSeconds = nil
@@ -213,6 +214,7 @@ final class AppState {
 
         errorMessage = nil
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
+            SoundFeedback.problem()
             errorMessage = "Allow the microphone in System Settings → Privacy & Security → Microphone"
             return
         }
@@ -220,8 +222,10 @@ final class AppState {
             try recorder.start()
             isPlaying = false
             status = .recording
+            SoundFeedback.recordingStarted()
         } catch {
             errorMessage = "Could not start recording"
+            SoundFeedback.problem()
         }
     }
 }
