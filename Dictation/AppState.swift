@@ -1,4 +1,5 @@
 import AVFoundation
+import FluidAudio
 import Observation
 
 enum DictationStatus {
@@ -21,6 +22,14 @@ enum DictationStatus {
     }
 }
 
+enum ModelState: Equatable {
+    case notDownloaded
+    case downloading(Double)
+    case loading
+    case ready
+    case failed(String)
+}
+
 @MainActor
 @Observable
 final class AppState {
@@ -28,20 +37,56 @@ final class AppState {
     private(set) var hotKeyWorking = false
     private(set) var lastDuration: TimeInterval?
     private(set) var errorMessage: String?
+    private(set) var modelState: ModelState = .notDownloaded
+    private(set) var transcript = ""
+    private(set) var transcriptionSeconds: Double?
 
     @ObservationIgnored private var hotKey: HotKey?
     @ObservationIgnored private let recorder = AudioRecorder()
     @ObservationIgnored private var isStarting = false
+    @ObservationIgnored private let transcriber = Transcriber()
 
     init() {
         hotKey = HotKey { [weak self] in self?.toggle() }
         hotKeyWorking = hotKey?.isRegistered ?? false
+        // Already downloaded on an earlier run: load it right away.
+        if Transcriber.isModelDownloaded() { prepareModel() }
+    }
+
+    func prepareModel() {
+        switch modelState {
+        case .downloading, .loading, .ready: return
+        case .notDownloaded, .failed: break
+        }
+        modelState = Transcriber.isModelDownloaded() ? .loading : .downloading(0)
+
+        Task {
+            do {
+                try await transcriber.prepare { progress in
+                    Task { @MainActor [weak self] in self?.show(progress.fractionCompleted, progress.phase) }
+                }
+                modelState = .ready
+            } catch {
+                modelState = .failed(error.localizedDescription)
+            }
+        }
     }
 
     func toggle() {
+        // Ignore the hotkey while the last recording is being transcribed.
+        guard status != .processing else { return }
+
         if recorder.isRecording {
             lastDuration = recorder.stop()
-            status = .idle
+            transcript = ""
+            transcriptionSeconds = nil
+            if modelState == .ready {
+                status = .processing
+                Task { await transcribe() }
+            } else {
+                status = .idle
+                errorMessage = "The speech model isn't ready, so there is no transcript"
+            }
         } else {
             Task { await startRecording() }
         }
@@ -53,6 +98,31 @@ final class AppState {
         } catch {
             errorMessage = "Could not play the recording"
         }
+    }
+
+    private func show(_ fraction: Double, _ phase: DownloadPhase) {
+        // Late progress updates must not overwrite "ready" or "failed".
+        switch modelState {
+        case .downloading, .loading: break
+        default: return
+        }
+        if case .downloading = phase {
+            modelState = .downloading(fraction)
+        } else if case .compiling = phase {
+            modelState = .loading
+        }
+    }
+
+    private func transcribe() async {
+        let start = Date()
+        do {
+            transcript = try await transcriber.transcribe(recorder.fileURL)
+            transcriptionSeconds = Date().timeIntervalSince(start)
+            if transcript.isEmpty { errorMessage = "No speech detected" }
+        } catch {
+            errorMessage = "Could not transcribe (very short recordings can fail)"
+        }
+        status = .idle
     }
 
     private func startRecording() async {
