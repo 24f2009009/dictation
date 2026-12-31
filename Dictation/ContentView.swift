@@ -127,13 +127,25 @@ struct ContentView: View {
     }
 
     private var shortcuts: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            LabeledContent("Start and stop", value: "Option+Space")
-                .frame(maxWidth: 300)
-            Text(appState.hotKeyWorking
-                 ? "Works in any app. Custom shortcuts are coming next."
-                 : "Could not register Option+Space")
+        VStack(alignment: .leading, spacing: 12) {
+            shortcutRow("Hold to talk", .hold)
+            shortcutRow("Press to start and stop", .toggle)
+            Text("Use a single modifier key, or a combination with ⌘, ⌥ or ⌃. Escape cancels.")
                 .foregroundStyle(.secondary)
+            Button("Reset to Defaults") { appState.resetShortcuts() }
+            if let error = appState.shortcutError {
+                Text(error).foregroundStyle(.red)
+            }
+        }
+        .onDisappear { appState.cancelShortcutChange() }
+    }
+
+    private func shortcutRow(_ title: String, _ action: ShortcutAction) -> some View {
+        HStack {
+            Text(title).frame(width: 180, alignment: .leading)
+            Text(appState.capturing == action ? "Press keys…" : appState.shortcuts[action]?.name ?? "")
+                .frame(width: 140, alignment: .leading)
+            Button("Change") { appState.changeShortcut(action) }
         }
     }
 

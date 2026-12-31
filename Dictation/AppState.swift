@@ -1,4 +1,5 @@
 import AVFoundation
+import Foundation
 import FluidAudio
 import Observation
 
@@ -34,7 +35,12 @@ enum ModelState: Equatable {
 @Observable
 final class AppState {
     private(set) var status: DictationStatus = .idle
-    private(set) var hotKeyWorking = false
+    private(set) var shortcuts: [ShortcutAction: Shortcut] = [
+        .toggle: AppState.saved(.toggle) ?? .defaultToggle,
+        .hold: AppState.saved(.hold) ?? .defaultHold
+    ]
+    private(set) var capturing: ShortcutAction?
+    private(set) var shortcutError: String?
     private(set) var lastDuration: TimeInterval?
     private(set) var errorMessage: String?
     private(set) var isPlaying = false
@@ -53,15 +59,22 @@ final class AppState {
         }
     }
 
-    @ObservationIgnored private var hotKey: HotKey?
+    @ObservationIgnored private let hotKeys = HotKeyManager()
+    @ObservationIgnored private var holding = false
     @ObservationIgnored private let recorder = AudioRecorder()
     @ObservationIgnored private var isStarting = false
     @ObservationIgnored private let transcriber = Transcriber()
     @ObservationIgnored private let cleaner = Cleaner()
 
     init() {
-        hotKey = HotKey { [weak self] in self?.toggle() }
-        hotKeyWorking = hotKey?.isRegistered ?? false
+        hotKeys.onPress = { [weak self] action in
+            if action == .hold { self?.holdPressed() } else { self?.toggle() }
+        }
+        hotKeys.onRelease = { [weak self] action in
+            if action == .hold { self?.holdReleased() }
+        }
+        hotKeys.onCancelHold = { [weak self] in self?.holdCancelled() }
+        registerShortcuts()
         TextInserter.requestAccess()
         recorder.onPlaybackFinished = { [weak self] in self?.isPlaying = false }
         // Already downloaded on an earlier run: load it right away.
@@ -116,23 +129,119 @@ final class AppState {
         // Ignore the hotkey while the last recording is being transcribed.
         guard status != .processing else { return }
 
+        // Pressing toggle during a hold switches to hands-free.
+        if holding {
+            holding = false
+            if recorder.isRecording { return }
+        }
+
         if recorder.isRecording {
-            lastDuration = recorder.stop()
-            SoundFeedback.recordingStopped()
-            transcript = ""
-            rawTranscript = ""
-            transcriptionSeconds = nil
-            cleanupSeconds = nil
-            if modelState == .ready {
-                status = .processing
-                Task { await transcribe() }
-            } else {
-                status = .idle
-                errorMessage = "The speech model isn't ready, so there is no transcript"
-            }
+            finishRecording()
         } else {
             Task { await startRecording() }
         }
+    }
+
+    private func holdPressed() {
+        guard status == .idle, !isStarting else { return }
+        holding = true
+        Task { await startRecording(forHold: true) }
+    }
+
+    private func holdReleased() {
+        guard holding else { return }
+        holding = false
+        if recorder.isRecording { finishRecording() }
+    }
+
+    private func holdCancelled() {
+        guard holding else { return }
+        holding = false
+        if recorder.isRecording { discardRecording() }
+    }
+
+    private func discardRecording() {
+        _ = recorder.stop()
+        lastDuration = nil
+        status = .idle
+        SoundFeedback.recordingStopped()
+    }
+
+    private func finishRecording() {
+        let duration = recorder.stop()
+        SoundFeedback.recordingStopped()
+        status = .idle
+        // An accidental tap isn't worth transcribing.
+        guard duration >= 0.3 else {
+            lastDuration = nil
+            return
+        }
+        lastDuration = duration
+        transcript = ""
+        rawTranscript = ""
+        transcriptionSeconds = nil
+        cleanupSeconds = nil
+        if modelState == .ready {
+            status = .processing
+            Task { await transcribe() }
+        } else {
+            errorMessage = "The speech model isn't ready, so there is no transcript"
+        }
+    }
+
+    func changeShortcut(_ action: ShortcutAction) {
+        guard status == .idle else { return }
+        hotKeys.stopCapture()
+        capturing = action
+        shortcutError = nil
+        hotKeys.capture { [weak self] shortcut in
+            guard let self else { return }
+            capturing = nil
+            if let shortcut { set(shortcut, for: action) } else { registerShortcuts() }
+        }
+    }
+
+    func cancelShortcutChange() {
+        guard capturing != nil else { return }
+        hotKeys.stopCapture()
+        capturing = nil
+        registerShortcuts()
+    }
+
+    func resetShortcuts() {
+        cancelShortcutChange()
+        shortcuts = [.toggle: .defaultToggle, .hold: .defaultHold]
+        for action in shortcuts.keys {
+            UserDefaults.standard.removeObject(forKey: "shortcut\(action.rawValue)")
+        }
+        shortcutError = nil
+        registerShortcuts()
+    }
+
+    private func set(_ shortcut: Shortcut, for action: ShortcutAction) {
+        let taken = shortcuts.contains {
+            $0.key != action && $0.value.keyCode == shortcut.keyCode
+                && $0.value.modifiers == shortcut.modifiers
+        }
+        if taken {
+            shortcutError = "The other action already uses \(shortcut.name)"
+        } else {
+            shortcuts[action] = shortcut
+            let data = try? JSONEncoder().encode(shortcut)
+            UserDefaults.standard.set(data, forKey: "shortcut\(action.rawValue)")
+        }
+        registerShortcuts()
+    }
+
+    private func registerShortcuts() {
+        if !hotKeys.register(shortcuts) {
+            shortcutError = "macOS rejected a shortcut. Choose another one."
+        }
+    }
+
+    private static func saved(_ action: ShortcutAction) -> Shortcut? {
+        guard let data = UserDefaults.standard.data(forKey: "shortcut\(action.rawValue)") else { return nil }
+        return try? JSONDecoder().decode(Shortcut.self, from: data)
     }
 
     func playLastRecording() {
@@ -206,7 +315,7 @@ final class AppState {
         }
     }
 
-    private func startRecording() async {
+    private func startRecording(forHold: Bool = false) async {
         // Ignore extra key presses while the permission prompt is open.
         guard !isStarting else { return }
         isStarting = true
@@ -218,6 +327,8 @@ final class AppState {
             errorMessage = "Allow the microphone in System Settings → Privacy & Security → Microphone"
             return
         }
+        // The key may have been released while macOS was asking for access.
+        if forHold && !holding { return }
         do {
             try recorder.start()
             isPlaying = false
