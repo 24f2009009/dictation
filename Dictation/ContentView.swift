@@ -1,32 +1,55 @@
 import SwiftUI
 
+// The pages listed in the left navigation bar.
+enum Page: String, CaseIterable, Identifiable {
+    case home = "Home"
+    case models = "Models"
+    case shortcuts = "Shortcuts"
+
+    var id: Self { self }
+
+    var icon: String {
+        switch self {
+        case .home: "house"
+        case .models: "cpu"
+        case .shortcuts: "keyboard"
+        }
+    }
+}
+
 struct ContentView: View {
     let appState: AppState
+    @State private var page: Page = .home
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: appState.status.icon)
-                .font(.system(size: 40))
-            Text(appState.status.title)
-                .font(.title2)
-            Text(appState.hotKeyWorking
-                 ? "Press Option+Space in any app"
-                 : "Could not register Option+Space")
-                .foregroundStyle(.secondary)
-
-            Divider()
-            modelSection
-            Toggle("Clean up text", isOn: Binding(
-                get: { appState.cleanupEnabled },
-                set: { appState.cleanupEnabled = $0 }))
-            .toggleStyle(.switch)
-            if appState.cleanupEnabled {
-                cleanupSection
+        NavigationSplitView {
+            List(Page.allCases, selection: $page) { item in
+                Label(item.rawValue, systemImage: item.icon).tag(item)
             }
-            Divider()
+            .navigationSplitViewColumnWidth(170)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(page.rawValue).font(.title.bold())
+                switch page {
+                case .home: home
+                case .models: models
+                case .shortcuts: shortcuts
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(width: 760, height: 480)
+    }
 
-            if let duration = appState.lastDuration {
-                Text("Last recording: \(duration, specifier: "%.1f") s")
+    @ViewBuilder
+    private var home: some View {
+        HStack {
+            Label(appState.status.title, systemImage: appState.status.icon)
+                .font(.headline)
+            Spacer()
+            if appState.lastDuration != nil {
                 Button(appState.isPlaying ? "Stop Playback" : "Play Last Recording") {
                     if appState.isPlaying {
                         appState.stopPlayback()
@@ -36,70 +59,101 @@ struct ContentView: View {
                 }
                 .disabled(appState.status != .idle)
             }
+        }
 
-            if let seconds = appState.transcriptionSeconds {
-                Text("Transcribed in \(seconds, specifier: "%.2f") s")
-                    .foregroundStyle(.secondary)
-            }
+        if appState.modelState != .ready {
+            Button("Set up the speech model") { page = .models }
+        }
 
-            if let seconds = appState.cleanupSeconds {
-                Text("Cleaned up in \(seconds, specifier: "%.2f") s")
-                    .foregroundStyle(.secondary)
-            }
+        Text(timings)
+            .font(.callout)
+            .foregroundStyle(.secondary)
 
+        GroupBox("Latest transcript") {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(appState.transcript)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(appState.transcript.isEmpty ? "Nothing yet" : appState.transcript)
                     if !appState.rawTranscript.isEmpty {
+                        Divider()
                         Text("Original: \(appState.rawTranscript)")
                             .foregroundStyle(.secondary)
                     }
                 }
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
             }
-
-            if let message = appState.errorMessage {
-                Text(message)
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-            }
+            .frame(maxHeight: .infinity)
         }
-        .padding()
-        .frame(width: 380, height: 620)
-    }
 
-    @ViewBuilder
-    private var cleanupSection: some View {
-        switch appState.cleanupState {
-        case .notDownloaded:
-            Button("Download Cleanup Model") { appState.prepareCleanup() }
-        case .downloading(let fraction):
-            ProgressView("Downloading cleanup model…", value: min(max(fraction, 0), 1))
-        case .loading:
-            ProgressView("Preparing cleanup model…")
-        case .ready:
-            Label("Cleanup model ready", systemImage: "checkmark.circle")
-        case .failed(let reason):
-            Text(reason).foregroundStyle(.red)
-            Button("Try Again") { appState.prepareCleanup() }
+        if let message = appState.errorMessage {
+            Text(message).foregroundStyle(.red)
         }
     }
 
-    @ViewBuilder
-    private var modelSection: some View {
-        switch appState.modelState {
-        case .notDownloaded:
-            Button("Download Speech Model") { appState.prepareModel() }
-        case .downloading(let fraction):
-            ProgressView("Downloading speech model…", value: min(max(fraction, 0), 1))
-        case .loading:
-            ProgressView("Preparing speech model…")
-        case .ready:
-            Label("Speech model ready", systemImage: "checkmark.circle")
-        case .failed(let reason):
-            Text(reason).foregroundStyle(.red)
-            Button("Try Again") { appState.prepareModel() }
+    private var timings: String {
+        var parts: [String] = []
+        if let seconds = appState.lastDuration {
+            parts.append(String(format: "Audio %.1f s", seconds))
         }
+        if let seconds = appState.transcriptionSeconds {
+            parts.append(String(format: "Transcribed in %.2f s", seconds))
+        }
+        if let seconds = appState.cleanupSeconds {
+            parts.append(String(format: "Cleaned up in %.2f s", seconds))
+        }
+        return parts.joined(separator: "  ·  ")
+    }
+
+    @ViewBuilder
+    private var models: some View {
+        GroupBox("Speech to text (Parakeet)") {
+            modelRow(appState.modelState) { appState.prepareModel() }
+        }
+
+        GroupBox("Text cleanup (Qwen)") {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Clean up text", isOn: Binding(
+                    get: { appState.cleanupEnabled },
+                    set: { appState.cleanupEnabled = $0 }))
+                .toggleStyle(.switch)
+                if appState.cleanupEnabled {
+                    modelRow(appState.cleanupState) { appState.prepareCleanup() }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(6)
+        }
+    }
+
+    private var shortcuts: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent("Start and stop", value: "Option+Space")
+                .frame(maxWidth: 300)
+            Text(appState.hotKeyWorking
+                 ? "Works in any app. Custom shortcuts are coming next."
+                 : "Could not register Option+Space")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func modelRow(_ state: ModelState, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch state {
+            case .notDownloaded:
+                Button("Download Model", action: action)
+            case .downloading(let fraction):
+                ProgressView("Downloading…", value: min(max(fraction, 0), 1))
+            case .loading:
+                ProgressView("Preparing…")
+            case .ready:
+                Label("Ready", systemImage: "checkmark.circle")
+            case .failed(let reason):
+                Text(reason).foregroundStyle(.red)
+                Button("Try Again", action: action)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(6)
     }
 }
