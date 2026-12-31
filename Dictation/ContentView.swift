@@ -13,7 +13,22 @@ struct ContentView: View {
                  ? "Press Option+Space in any app"
                  : "Could not register Option+Space")
                 .foregroundStyle(.secondary)
+
+            if let duration = appState.lastDuration {
+                Text("Last recording: \(duration, specifier: "%.1f") s")
+                Button("Play Last Recording") {
+                    appState.playLastRecording()
+                }
+                .disabled(appState.status != .idle)
+            }
+
+            if let message = appState.errorMessage {
+                Text(message)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
         }
-        .frame(width: 320, height: 200)
+        .padding()
+        .frame(width: 320, height: 280)
     }
 }
