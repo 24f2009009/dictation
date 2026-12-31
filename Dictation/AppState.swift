@@ -49,6 +49,7 @@ final class AppState {
     init() {
         hotKey = HotKey { [weak self] in self?.toggle() }
         hotKeyWorking = hotKey?.isRegistered ?? false
+        TextInserter.requestAccess()
         // Already downloaded on an earlier run: load it right away.
         if Transcriber.isModelDownloaded() { prepareModel() }
     }
@@ -118,7 +119,11 @@ final class AppState {
         do {
             transcript = try await transcriber.transcribe(recorder.fileURL)
             transcriptionSeconds = Date().timeIntervalSince(start)
-            if transcript.isEmpty { errorMessage = "No speech detected" }
+            if transcript.isEmpty {
+                errorMessage = "No speech detected"
+            } else if !TextInserter.insert(transcript + " ") {
+                errorMessage = "Copied to clipboard. Allow Accessibility access to insert text automatically."
+            }
         } catch {
             errorMessage = "Could not transcribe (very short recordings can fail)"
         }
