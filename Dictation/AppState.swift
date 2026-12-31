@@ -37,6 +37,7 @@ final class AppState {
     private(set) var hotKeyWorking = false
     private(set) var lastDuration: TimeInterval?
     private(set) var errorMessage: String?
+    private(set) var isPlaying = false
     private(set) var modelState: ModelState = .notDownloaded
     private(set) var transcript = ""
     private(set) var transcriptionSeconds: Double?
@@ -50,6 +51,7 @@ final class AppState {
         hotKey = HotKey { [weak self] in self?.toggle() }
         hotKeyWorking = hotKey?.isRegistered ?? false
         TextInserter.requestAccess()
+        recorder.onPlaybackFinished = { [weak self] in self?.isPlaying = false }
         // Already downloaded on an earlier run: load it right away.
         if Transcriber.isModelDownloaded() { prepareModel() }
     }
@@ -96,9 +98,15 @@ final class AppState {
     func playLastRecording() {
         do {
             try recorder.play()
+            isPlaying = true
         } catch {
             errorMessage = "Could not play the recording"
         }
+    }
+
+    func stopPlayback() {
+        recorder.stopPlayback()
+        isPlaying = false
     }
 
     private func show(_ fraction: Double, _ phase: DownloadPhase) {
@@ -143,6 +151,7 @@ final class AppState {
         }
         do {
             try recorder.start()
+            isPlaying = false
             status = .recording
         } catch {
             errorMessage = "Could not start recording"

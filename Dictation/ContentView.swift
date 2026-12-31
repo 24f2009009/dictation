@@ -20,8 +20,12 @@ struct ContentView: View {
 
             if let duration = appState.lastDuration {
                 Text("Last recording: \(duration, specifier: "%.1f") s")
-                Button("Play Last Recording") {
-                    appState.playLastRecording()
+                Button(appState.isPlaying ? "Stop Playback" : "Play Last Recording") {
+                    if appState.isPlaying {
+                        appState.stopPlayback()
+                    } else {
+                        appState.playLastRecording()
+                    }
                 }
                 .disabled(appState.status != .idle)
             }
