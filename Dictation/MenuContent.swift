@@ -15,7 +15,7 @@ struct MenuContent: View {
             openWindow(id: "main")
             NSApp.activate()
         }
-        Button("Quit Dictation") {
+        Button("Quit FreeFlow") {
             NSApp.terminate(nil)
         }
     }

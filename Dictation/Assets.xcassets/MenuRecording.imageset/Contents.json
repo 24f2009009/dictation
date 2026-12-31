@@ -1,0 +1,21 @@
+{
+ "images": [
+  {
+   "idiom": "mac",
+   "scale": "1x",
+   "filename": "MenuRecording@1x.png"
+  },
+  {
+   "idiom": "mac",
+   "scale": "2x",
+   "filename": "MenuRecording@2x.png"
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ },
+ "properties": {
+  "template-rendering-intent": "template"
+ }
+}

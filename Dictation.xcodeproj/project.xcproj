@@ -43,7 +43,7 @@
       "kind": "group",
       "name": "Products",
       "children": [
-        { "path": "<PRODUCTS>/Dictation.app", "id": "75076F0830E62A0D004E8721", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/FreeFlow.app", "id": "75076F0830E62A0D004E8721", "type": "wrapper.application", "index": false },
       ],
     },
   ],
@@ -51,7 +51,7 @@
     {
       "name": "Dictation",
       "id": "75076F0730E62A0D004E8721",
-      "product": "Products/Dictation.app",
+      "product": "Products/FreeFlow.app",
       "product-type": "application",
       "build-phases": [
         "compile-sources",
@@ -109,7 +109,7 @@
         "MACOSX_DEPLOYMENT_TARGET": "14.6",
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.freeflow.Dictation",
-        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PRODUCT_NAME": "FreeFlow",
         "REGISTER_APP_GROUPS": "YES",
         "RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES": "NO",
         "RUNTIME_EXCEPTION_ALLOW_JIT": "NO",

@@ -8,13 +8,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// The FreeFlow logo shown in the menu bar for each status.
+extension DictationStatus {
+    var menuImage: String {
+        switch self {
+        case .idle: "MenuIdle"
+        case .recording: "MenuRecording"
+        case .processing: "MenuProcessing"
+        }
+    }
+}
+
 @main
 struct DictationApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appState = AppState()
 
     var body: some Scene {
-        Window("Dictation", id: "main") {
+        Window("FreeFlow", id: "main") {
             ContentView(appState: appState)
         }
         .windowResizability(.contentSize)
@@ -22,7 +33,7 @@ struct DictationApp: App {
         MenuBarExtra {
             MenuContent(appState: appState)
         } label: {
-            Image(systemName: appState.status.icon)
+            Image(appState.status.menuImage)
         }
     }
 }
