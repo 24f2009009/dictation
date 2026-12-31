@@ -181,7 +181,7 @@ final class AppState {
 
         let text = cleanupEnabled ? await cleanedUp(raw) : raw
         transcript = text
-        rawTranscript = text == raw ? "" : raw
+        rawTranscript = cleanupSeconds == nil ? "" : raw
 
         if !TextInserter.insert(text + " ") {
             errorMessage = "Copied to clipboard. Allow Accessibility access to insert text automatically."
