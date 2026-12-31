@@ -16,6 +16,13 @@ struct ContentView: View {
 
             Divider()
             modelSection
+            Toggle("Clean up text", isOn: Binding(
+                get: { appState.cleanupEnabled },
+                set: { appState.cleanupEnabled = $0 }))
+            .toggleStyle(.switch)
+            if appState.cleanupEnabled {
+                cleanupSection
+            }
             Divider()
 
             if let duration = appState.lastDuration {
@@ -35,10 +42,21 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let seconds = appState.cleanupSeconds {
+                Text("Cleaned up in \(seconds, specifier: "%.2f") s")
+                    .foregroundStyle(.secondary)
+            }
+
             ScrollView {
-                Text(appState.transcript)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(appState.transcript)
+                    if !appState.rawTranscript.isEmpty {
+                        Text("Original: \(appState.rawTranscript)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if let message = appState.errorMessage {
@@ -48,7 +66,24 @@ struct ContentView: View {
             }
         }
         .padding()
-        .frame(width: 380, height: 480)
+        .frame(width: 380, height: 620)
+    }
+
+    @ViewBuilder
+    private var cleanupSection: some View {
+        switch appState.cleanupState {
+        case .notDownloaded:
+            Button("Download Cleanup Model") { appState.prepareCleanup() }
+        case .downloading(let fraction):
+            ProgressView("Downloading cleanup model…", value: min(max(fraction, 0), 1))
+        case .loading:
+            ProgressView("Preparing cleanup model…")
+        case .ready:
+            Label("Cleanup model ready", systemImage: "checkmark.circle")
+        case .failed(let reason):
+            Text(reason).foregroundStyle(.red)
+            Button("Try Again") { appState.prepareCleanup() }
+        }
     }
 
     @ViewBuilder
