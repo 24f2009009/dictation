@@ -16,7 +16,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "75076F0730E62A0D004E8721"
-               BuildableName = "Dictation.app"
+               BuildableName = "FreeFlow.app"
                ReferencedContainer = "container:Dictation.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -45,7 +45,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "75076F0730E62A0D004E8721"
-            BuildableName = "Dictation.app"
+            BuildableName = "FreeFlow.app"
             ReferencedContainer = "container:Dictation.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -61,7 +61,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "75076F0730E62A0D004E8721"
-            BuildableName = "Dictation.app"
+            BuildableName = "FreeFlow.app"
             ReferencedContainer = "container:Dictation.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
